@@ -239,3 +239,32 @@ def test_eperm_resilience_in_paths_and_doctor(tmp_home, monkeypatch) -> None:
     assert paths.resolve_confined_path(mcp_cfg, [home], must_be_file=True) is None
     doc = installer.doctor(home=home)
     assert doc["clients"]["claude"]["mcp"] == "permission_denied"
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"max_dispatches_per_hour": 0}, "max_dispatches_per_hour"),
+        ({"max_dispatches_per_hour": -5}, "max_dispatches_per_hour"),
+        ({"poll_interval": 0}, "poll_interval"),
+        ({"poll_interval": -1}, "poll_interval"),
+        ({"poll_interval": float("nan")}, "poll_interval"),
+        ({"poll_interval": float("inf")}, "poll_interval"),
+        ({"min_interval_seconds": -0.1}, "min_interval_seconds"),
+        ({"min_interval_seconds": float("nan")}, "min_interval_seconds"),
+        ({"timeout_seconds": 0}, "timeout_seconds"),
+        ({"timeout_seconds": -10}, "timeout_seconds"),
+        ({"max_dispatches_per_hour": 0, "poll_interval": -1}, "poll_interval"),
+    ],
+)
+def test_run_dispatcher_rejects_invalid_numeric_bounds_before_env_or_sqlite(
+    tmp_home, monkeypatch, kwargs, match
+) -> None:
+    monkeypatch.delenv("ANTIGRAVITY_LS_ADDRESS", raising=False)
+    monkeypatch.delenv("ANTIGRAVITY_CSRF_TOKEN", raising=False)
+    data_dir = tmp_home["data_dir"]
+
+    with pytest.raises(ValueError, match=match):
+        dispatcher.run_dispatcher(data_dir=data_dir, home=tmp_home["home"], **kwargs)
+
+    assert not (data_dir / "bridge.db").exists()

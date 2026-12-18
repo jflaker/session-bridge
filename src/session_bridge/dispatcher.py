@@ -9,6 +9,7 @@ persisted to SQLite, LEDGER.md, or any file on disk.
 from __future__ import annotations
 
 import json
+import math
 import os
 import signal
 import time
@@ -100,6 +101,27 @@ def _parse_wake_payload(body: str) -> Dict[str, Any]:
     return {"prompt": body}
 
 
+def _validate_dispatcher_bounds(
+    *,
+    timeout_seconds: int,
+    poll_interval: float,
+    max_dispatches_per_hour: int,
+    min_interval_seconds: float,
+) -> None:
+    if isinstance(timeout_seconds, bool) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+        raise ValueError(f"timeout_seconds must be > 0, got {timeout_seconds!r}")
+    if isinstance(poll_interval, bool) or not math.isfinite(poll_interval) or poll_interval <= 0:
+        raise ValueError(f"poll_interval must be > 0, got {poll_interval!r}")
+    if (
+        isinstance(max_dispatches_per_hour, bool)
+        or not math.isfinite(max_dispatches_per_hour)
+        or max_dispatches_per_hour <= 0
+    ):
+        raise ValueError(f"max_dispatches_per_hour must be > 0, got {max_dispatches_per_hour!r}")
+    if isinstance(min_interval_seconds, bool) or not math.isfinite(min_interval_seconds) or min_interval_seconds < 0:
+        raise ValueError(f"min_interval_seconds must be >= 0, got {min_interval_seconds!r}")
+
+
 def run_dispatcher(
     *,
     default_model: str = "flash",
@@ -113,6 +135,12 @@ def run_dispatcher(
     home: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Poll ``antigravity-dispatcher`` and create visible Antigravity App conversations."""
+    _validate_dispatcher_bounds(
+        timeout_seconds=timeout_seconds,
+        poll_interval=poll_interval,
+        max_dispatches_per_hour=max_dispatches_per_hour,
+        min_interval_seconds=min_interval_seconds,
+    )
     ls_address = _validate_ls_address(os.environ.get("ANTIGRAVITY_LS_ADDRESS", ""))
     csrf_token = (os.environ.get("ANTIGRAVITY_CSRF_TOKEN") or "").strip()
     if not csrf_token:
